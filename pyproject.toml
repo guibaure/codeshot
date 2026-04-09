@@ -1,0 +1,19 @@
+[project]
+name = "codeshot"
+version = "0.1.0"
+description = "A directory-to-text flattener for codebase snapshots."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = []
+
+[project.scripts]
+codeshot = "codeshot.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
