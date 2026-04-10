@@ -2,6 +2,7 @@ import argparse
 from pathlib import Path
 from codeshot.flattener import flatten_project
 from codeshot.filters import DEFAULT_IGNORES
+from codeshot.formats import FORMATTERS
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -23,6 +24,14 @@ def parse_arguments() -> argparse.Namespace:
     )
 
     parser.add_argument(
+        "--format",
+        "-f",
+        choices=list(FORMATTERS.keys()),
+        default="plain",
+        help="The output format (plain, markdown, json).",
+    )
+
+    parser.add_argument(
         "--ignore",
         nargs="*",
         default=list(DEFAULT_IGNORES),
@@ -41,11 +50,15 @@ def parse_arguments() -> argparse.Namespace:
 def main() -> None:
     args = parse_arguments()
 
+    formatter_class = FORMATTERS[args.format]
+    formatter = formatter_class()
+
     try:
         flatten_project(
             input_dir=args.input_directory,
             output_file=args.output,
             ignored_names=set(args.ignore),
+            formatter=formatter,
             max_file_size=args.max_file_size,
         )
         print(f"Successfully flattened {args.input_directory} to {args.output}")
