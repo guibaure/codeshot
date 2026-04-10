@@ -2,6 +2,7 @@ import pytest
 from pathlib import Path
 from codeshot.flattener import flatten_project
 from codeshot.formats import PlainFormatter
+from codeshot.filters import IgnoreFilter
 
 def test_flatten_project(tmp_path):
     # Setup: Create a dummy project structure
@@ -16,11 +17,13 @@ def test_flatten_project(tmp_path):
     
     output_file = tmp_path / "output.txt"
     
+    ignore_filter = IgnoreFilter(project_dir, [])
+
     # Execution
     flatten_project(
         input_dir=project_dir,
         output_file=output_file,
-        ignored_names=set(),
+        ignore_filter=ignore_filter,
         formatter=PlainFormatter(),
     )
     
@@ -44,13 +47,17 @@ def test_flatten_project_ignore(tmp_path):
     (project_dir / "ignore_me" / "secret.txt").write_text("secret", encoding="utf-8")
     (project_dir / "keep_me.txt").write_text("keep", encoding="utf-8")
     
+    (project_dir / ".gitignore").write_text("ignore_me/\n", encoding="utf-8")
+
     output_file = tmp_path / "output.txt"
     
+    ignore_filter = IgnoreFilter(project_dir, [])
+
     # Execution
     flatten_project(
         input_dir=project_dir,
         output_file=output_file,
-        ignored_names={"ignore_me"},
+        ignore_filter=ignore_filter,
         formatter=PlainFormatter(),
     )
     

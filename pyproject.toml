@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "A directory-to-text flattener for codebase snapshots."
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "pathspec>=1.1.1",
+]
 
 [project.scripts]
 codeshot = "codeshot.cli:main"

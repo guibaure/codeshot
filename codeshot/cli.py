@@ -1,7 +1,7 @@
 import argparse
 from pathlib import Path
 from codeshot.flattener import flatten_project
-from codeshot.filters import DEFAULT_IGNORES
+from codeshot.filters import DEFAULT_IGNORES, IgnoreFilter
 from codeshot.formats import FORMATTERS
 
 def parse_arguments() -> argparse.Namespace:
@@ -52,12 +52,13 @@ def main() -> None:
 
     formatter_class = FORMATTERS[args.format]
     formatter = formatter_class()
+    ignore_filter = IgnoreFilter(args.input_directory.resolve(), args.ignore)
 
     try:
         flatten_project(
             input_dir=args.input_directory,
             output_file=args.output,
-            ignored_names=set(args.ignore),
+            ignore_filter=ignore_filter,
             formatter=formatter,
             max_file_size=args.max_file_size,
         )

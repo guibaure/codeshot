@@ -1,12 +1,12 @@
 from pathlib import Path
 from typing import Optional
-from codeshot.filters import should_ignore, is_probably_text_file
+from codeshot.filters import IgnoreFilter, is_probably_text_file
 from codeshot.formats import Formatter
 
 def flatten_project(
     input_dir: Path,
     output_file: Path,
-    ignored_names: set[str],
+    ignore_filter: IgnoreFilter,
     formatter: Formatter,
     max_file_size: Optional[int] = None,
 ) -> None:
@@ -30,10 +30,10 @@ def flatten_project(
             if path.resolve() == output_file:
                 continue
 
-            relative_path = path.relative_to(input_dir)
-
-            if should_ignore(relative_path, ignored_names):
+            if ignore_filter.should_ignore(path):
                 continue
+
+            relative_path = path.relative_to(input_dir)
 
             if path.is_dir():
                 formatter.format_directory(out, relative_path)
