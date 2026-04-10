@@ -1,12 +1,20 @@
 import json
+import hashlib
 from pathlib import Path
-from typing import Protocol, IO
+from typing import Protocol, IO, Optional
+from dataclasses import dataclass
+
+@dataclass
+class FileMetadata:
+    size: int
+    mtime: float
+    sha256: str
 
 class Formatter(Protocol):
     def start_project(self, out: IO[str], project_name: str) -> None: ...
     def end_project(self, out: IO[str]) -> None: ...
     def format_directory(self, out: IO[str], relative_path: Path) -> None: ...
-    def format_file(self, out: IO[str], relative_path: Path, content: str) -> None: ...
+    def format_file(self, out: IO[str], relative_path: Path, content: str, metadata: FileMetadata) -> None: ...
     def format_skipped(self, out: IO[str], relative_path: Path, reason: str) -> None: ...
     def format_error(self, out: IO[str], relative_path: Path, error_msg: str) -> None: ...
 
@@ -20,8 +28,9 @@ class PlainFormatter:
     def format_directory(self, out: IO[str], relative_path: Path) -> None:
         out.write(f"===== DIRECTORY: {relative_path} =====\n\n")
 
-    def format_file(self, out: IO[str], relative_path: Path, content: str) -> None:
+    def format_file(self, out: IO[str], relative_path: Path, content: str, metadata: FileMetadata) -> None:
         out.write(f"----- FILE: {relative_path} -----\n")
+        out.write(f"Size: {metadata.size} bytes | Mtime: {metadata.mtime} | SHA256: {metadata.sha256}\n\n")
         out.write(content)
         if not content.endswith("\n"):
             out.write("\n")
@@ -59,8 +68,9 @@ class MarkdownFormatter:
     def format_directory(self, out: IO[str], relative_path: Path) -> None:
         out.write(f"## Directory: `{relative_path}`\n\n")
 
-    def format_file(self, out: IO[str], relative_path: Path, content: str) -> None:
+    def format_file(self, out: IO[str], relative_path: Path, content: str, metadata: FileMetadata) -> None:
         out.write(f"### File: `{relative_path}`\n\n")
+        out.write(f"**Metadata:** Size: {metadata.size} bytes | Mtime: {metadata.mtime} | SHA256: `{metadata.sha256}`\n\n")
         fence = self._get_fence(content)
         lang = self._get_lang(relative_path)
         out.write(f"{fence}{lang}\n")
@@ -100,9 +110,18 @@ class JsonFormatter:
         entry = {"type": "directory", "path": str(relative_path)}
         out.write("    " + json.dumps(entry))
 
-    def format_file(self, out: IO[str], relative_path: Path, content: str) -> None:
+    def format_file(self, out: IO[str], relative_path: Path, content: str, metadata: FileMetadata) -> None:
         self._write_comma(out)
-        entry = {"type": "file", "path": str(relative_path), "content": content}
+        entry = {
+            "type": "file", 
+            "path": str(relative_path), 
+            "content": content,
+            "metadata": {
+                "size": metadata.size,
+                "mtime": metadata.mtime,
+                "sha256": metadata.sha256
+            }
+        }
         out.write("    " + json.dumps(entry))
 
     def format_skipped(self, out: IO[str], relative_path: Path, reason: str) -> None:

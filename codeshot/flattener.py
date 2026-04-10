@@ -1,7 +1,8 @@
 from pathlib import Path
 from typing import Optional
+import hashlib
 from codeshot.filters import IgnoreFilter, is_probably_text_file
-from codeshot.formats import Formatter
+from codeshot.formats import Formatter, FileMetadata
 
 def flatten_project(
     input_dir: Path,
@@ -42,7 +43,9 @@ def flatten_project(
             if not path.is_file():
                 continue
 
-            if max_file_size is not None and path.stat().st_size > max_file_size:
+            file_stat = path.stat()
+
+            if max_file_size is not None and file_stat.st_size > max_file_size:
                 formatter.format_skipped(out, relative_path, "large")
                 continue
 
@@ -52,7 +55,13 @@ def flatten_project(
 
             try:
                 content = path.read_text(encoding="utf-8")
-                formatter.format_file(out, relative_path, content)
+                sha256_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
+                metadata = FileMetadata(
+                    size=file_stat.st_size,
+                    mtime=file_stat.st_mtime,
+                    sha256=sha256_hash
+                )
+                formatter.format_file(out, relative_path, content, metadata)
             except UnicodeDecodeError:
                 formatter.format_error(out, relative_path, "Could not decode file as UTF-8")
             except OSError as error:
