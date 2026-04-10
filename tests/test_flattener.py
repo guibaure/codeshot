@@ -1,6 +1,7 @@
 import pytest
 from pathlib import Path
 from codeshot.flattener import flatten_project
+from codeshot.formats import PlainFormatter
 
 def test_flatten_project(tmp_path):
     # Setup: Create a dummy project structure
@@ -20,6 +21,7 @@ def test_flatten_project(tmp_path):
         input_dir=project_dir,
         output_file=output_file,
         ignored_names=set(),
+        formatter=PlainFormatter(),
     )
     
     # Validation
@@ -49,6 +51,7 @@ def test_flatten_project_ignore(tmp_path):
         input_dir=project_dir,
         output_file=output_file,
         ignored_names={"ignore_me"},
+        formatter=PlainFormatter(),
     )
     
     # Validation

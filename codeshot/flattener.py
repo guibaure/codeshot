@@ -1,16 +1,17 @@
 from pathlib import Path
 from typing import Optional
 from codeshot.filters import should_ignore, is_probably_text_file
-from codeshot import formats
+from codeshot.formats import Formatter
 
 def flatten_project(
     input_dir: Path,
     output_file: Path,
     ignored_names: set[str],
+    formatter: Formatter,
     max_file_size: Optional[int] = None,
 ) -> None:
     """
-    Flatten a project directory into a single text file.
+    Flatten a project directory into a single file using the given formatter.
     """
     input_dir = input_dir.resolve()
     output_file = output_file.resolve()
@@ -22,7 +23,7 @@ def flatten_project(
         raise NotADirectoryError(f"Input path is not a directory: {input_dir}")
 
     with output_file.open("w", encoding="utf-8") as out:
-        out.write(f"# Project snapshot: {input_dir.name}\n\n")
+        formatter.start_project(out, input_dir.name)
 
         for path in sorted(input_dir.rglob("*")):
             # Skip the output file if it's inside the input directory
@@ -35,30 +36,26 @@ def flatten_project(
                 continue
 
             if path.is_dir():
-                out.write(formats.format_directory_header(relative_path))
+                formatter.format_directory(out, relative_path)
                 continue
 
             if not path.is_file():
                 continue
 
             if max_file_size is not None and path.stat().st_size > max_file_size:
-                out.write(formats.format_skipped_large_file(relative_path))
+                formatter.format_skipped(out, relative_path, "large")
                 continue
 
             if not is_probably_text_file(path):
-                out.write(formats.format_skipped_binary_file(relative_path))
+                formatter.format_skipped(out, relative_path, "binary")
                 continue
-
-            out.write(formats.format_file_start(relative_path))
 
             try:
                 content = path.read_text(encoding="utf-8")
-                out.write(content)
-                if not content.endswith("\n"):
-                    out.write("\n")
+                formatter.format_file(out, relative_path, content)
             except UnicodeDecodeError:
-                out.write(formats.format_decode_error(relative_path))
+                formatter.format_error(out, relative_path, "Could not decode file as UTF-8")
             except OSError as error:
-                out.write(formats.format_read_error(relative_path, error))
+                formatter.format_error(out, relative_path, f"Could not read file: {error}")
 
-            out.write(formats.format_file_end(relative_path))
+        formatter.end_project(out)

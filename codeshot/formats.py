@@ -1,43 +1,122 @@
+import json
 from pathlib import Path
+from typing import Protocol, IO
 
-def format_directory_header(relative_path: Path) -> str:
-    """
-    Format the header for a directory.
-    """
-    return f"===== DIRECTORY: {relative_path} =====\n\n"
+class Formatter(Protocol):
+    def start_project(self, out: IO[str], project_name: str) -> None: ...
+    def end_project(self, out: IO[str]) -> None: ...
+    def format_directory(self, out: IO[str], relative_path: Path) -> None: ...
+    def format_file(self, out: IO[str], relative_path: Path, content: str) -> None: ...
+    def format_skipped(self, out: IO[str], relative_path: Path, reason: str) -> None: ...
+    def format_error(self, out: IO[str], relative_path: Path, error_msg: str) -> None: ...
 
-def format_file_start(relative_path: Path) -> str:
-    """
-    Format the start marker for a file.
-    """
-    return f"----- FILE: {relative_path} -----\n"
+class PlainFormatter:
+    def start_project(self, out: IO[str], project_name: str) -> None:
+        out.write(f"# Project snapshot: {project_name}\n\n")
 
-def format_file_end(relative_path: Path) -> str:
-    """
-    Format the end marker for a file.
-    """
-    return f"----- END FILE: {relative_path} -----\n\n"
+    def end_project(self, out: IO[str]) -> None:
+        pass
 
-def format_skipped_large_file(relative_path: Path) -> str:
-    """
-    Format the marker for a skipped large file.
-    """
-    return f"----- SKIPPED LARGE FILE: {relative_path} -----\n\n"
+    def format_directory(self, out: IO[str], relative_path: Path) -> None:
+        out.write(f"===== DIRECTORY: {relative_path} =====\n\n")
 
-def format_skipped_binary_file(relative_path: Path) -> str:
-    """
-    Format the marker for a skipped binary file.
-    """
-    return f"----- SKIPPED BINARY FILE: {relative_path} -----\n\n"
+    def format_file(self, out: IO[str], relative_path: Path, content: str) -> None:
+        out.write(f"----- FILE: {relative_path} -----\n")
+        out.write(content)
+        if not content.endswith("\n"):
+            out.write("\n")
+        out.write(f"----- END FILE: {relative_path} -----\n\n")
 
-def format_decode_error(relative_path: Path) -> str:
-    """
-    Format the error message for a decode error.
-    """
-    return "[Could not decode file as UTF-8]\n"
+    def format_skipped(self, out: IO[str], relative_path: Path, reason: str) -> None:
+        out.write(f"----- SKIPPED {reason.upper()} FILE: {relative_path} -----\n\n")
 
-def format_read_error(relative_path: Path, error: Exception) -> str:
-    """
-    Format the error message for a read error.
-    """
-    return f"[Could not read file: {error}]\n"
+    def format_error(self, out: IO[str], relative_path: Path, error_msg: str) -> None:
+        out.write(f"----- FILE: {relative_path} -----\n")
+        out.write(f"[{error_msg}]\n")
+        out.write(f"----- END FILE: {relative_path} -----\n\n")
+
+class MarkdownFormatter:
+    def _get_fence(self, content: str) -> str:
+        fence = "```"
+        while fence in content:
+            fence += "`"
+        return fence
+
+    def _get_lang(self, path: Path) -> str:
+        ext = path.suffix.lower().strip('.')
+        mapping = {
+            'py': 'python', 'js': 'javascript', 'ts': 'typescript',
+            'md': 'markdown', 'json': 'json', 'html': 'html', 'css': 'css'
+        }
+        return mapping.get(ext, ext)
+
+    def start_project(self, out: IO[str], project_name: str) -> None:
+        out.write(f"# Project: `{project_name}`\n\n")
+
+    def end_project(self, out: IO[str]) -> None:
+        pass
+
+    def format_directory(self, out: IO[str], relative_path: Path) -> None:
+        out.write(f"## Directory: `{relative_path}`\n\n")
+
+    def format_file(self, out: IO[str], relative_path: Path, content: str) -> None:
+        out.write(f"### File: `{relative_path}`\n\n")
+        fence = self._get_fence(content)
+        lang = self._get_lang(relative_path)
+        out.write(f"{fence}{lang}\n")
+        out.write(content)
+        if not content.endswith("\n"):
+            out.write("\n")
+        out.write(f"{fence}\n\n")
+
+    def format_skipped(self, out: IO[str], relative_path: Path, reason: str) -> None:
+        out.write(f"### File: `{relative_path}`\n\n")
+        out.write(f"> **Skipped:** {reason}\n\n")
+
+    def format_error(self, out: IO[str], relative_path: Path, error_msg: str) -> None:
+        out.write(f"### File: `{relative_path}`\n\n")
+        out.write(f"> **Error:** {error_msg}\n\n")
+
+class JsonFormatter:
+    def __init__(self) -> None:
+        self.first_entry = True
+
+    def _write_comma(self, out: IO[str]) -> None:
+        if self.first_entry:
+            self.first_entry = False
+        else:
+            out.write(",\n")
+
+    def start_project(self, out: IO[str], project_name: str) -> None:
+        out.write("{\n")
+        out.write(f'  "project": {json.dumps(project_name)},\n')
+        out.write('  "entries": [\n')
+
+    def end_project(self, out: IO[str]) -> None:
+        out.write("\n  ]\n}\n")
+
+    def format_directory(self, out: IO[str], relative_path: Path) -> None:
+        self._write_comma(out)
+        entry = {"type": "directory", "path": str(relative_path)}
+        out.write("    " + json.dumps(entry))
+
+    def format_file(self, out: IO[str], relative_path: Path, content: str) -> None:
+        self._write_comma(out)
+        entry = {"type": "file", "path": str(relative_path), "content": content}
+        out.write("    " + json.dumps(entry))
+
+    def format_skipped(self, out: IO[str], relative_path: Path, reason: str) -> None:
+        self._write_comma(out)
+        entry = {"type": "skipped", "path": str(relative_path), "reason": reason}
+        out.write("    " + json.dumps(entry))
+
+    def format_error(self, out: IO[str], relative_path: Path, error_msg: str) -> None:
+        self._write_comma(out)
+        entry = {"type": "error", "path": str(relative_path), "error": error_msg}
+        out.write("    " + json.dumps(entry))
+
+FORMATTERS = {
+    "plain": PlainFormatter,
+    "markdown": MarkdownFormatter,
+    "json": JsonFormatter,
+}
