@@ -1,7 +1,7 @@
 import pytest
 from pathlib import Path
 from codeshot.flattener import flatten_project
-from codeshot.formats import PlainFormatter
+from codeshot.formats import PlainFormatter, XmlFormatter
 from codeshot.filters import IgnoreFilter
 
 def test_flatten_project(tmp_path):

@@ -134,8 +134,35 @@ class JsonFormatter:
         entry = {"type": "error", "path": str(relative_path), "error": error_msg}
         out.write("    " + json.dumps(entry))
 
+class XmlFormatter:
+    def start_project(self, out: IO[str], project_name: str) -> None:
+        out.write('<?xml version="1.0" encoding="UTF-8"?>\n')
+        out.write(f'<project name="{project_name}">\n')
+
+    def end_project(self, out: IO[str]) -> None:
+        out.write("</project>\n")
+
+    def format_directory(self, out: IO[str], relative_path: Path) -> None:
+        out.write(f'  <directory path="{relative_path}" />\n')
+
+    def format_file(self, out: IO[str], relative_path: Path, content: str, metadata: FileMetadata) -> None:
+        out.write(f'  <file path="{relative_path}" size="{metadata.size}" mtime="{metadata.mtime}" sha256="{metadata.sha256}">\n')
+        out.write("<![CDATA[\n")
+        out.write(content)
+        if not content.endswith("\n"):
+            out.write("\n")
+        out.write("]]>\n")
+        out.write("  </file>\n")
+
+    def format_skipped(self, out: IO[str], relative_path: Path, reason: str) -> None:
+        out.write(f'  <skipped path="{relative_path}" reason="{reason}" />\n')
+
+    def format_error(self, out: IO[str], relative_path: Path, error_msg: str) -> None:
+        out.write(f'  <error path="{relative_path}">\n<![CDATA[\n{error_msg}\n]]>\n  </error>\n')
+
 FORMATTERS = {
     "plain": PlainFormatter,
     "markdown": MarkdownFormatter,
     "json": JsonFormatter,
+    "xml": XmlFormatter,
 }

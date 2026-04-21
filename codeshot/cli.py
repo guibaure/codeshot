@@ -24,7 +24,7 @@ def parse_arguments() -> argparse.Namespace:
     flatten_parser = subparsers.add_parser("flatten", help="Flatten a project directory into a single text file.")
     flatten_parser.add_argument("input_directory", type=Path, help="The project directory to flatten.")
     flatten_parser.add_argument("--output", "-o", type=Path, default=Path("project_snapshot.txt"), help="The output file path.")
-    flatten_parser.add_argument("--format", "-f", choices=list(FORMATTERS.keys()), default="plain", help="The output format (plain, markdown, json).")
+    flatten_parser.add_argument("--format", "-f", choices=list(FORMATTERS.keys()), default="plain", help="The output format (plain, markdown, json, xml).")
     flatten_parser.add_argument("--ignore", nargs="*", default=list(DEFAULT_IGNORES), help="File or directory names to ignore.")
     flatten_parser.add_argument("--max-file-size", type=int, default=1_000_000, help="Maximum file size in bytes. Larger files will be skipped.")
 

@@ -24,6 +24,11 @@ def restore_project(snapshot_file: Path, output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     with snapshot_file.open("r", encoding="utf-8") as f:
+        first_line = f.readline()
+        if first_line.strip().startswith("{") or first_line.strip().startswith("<?xml") or first_line.startswith("# Project:"):
+            raise ValueError(f"Restorer currently only supports 'plain' format snapshots. Unsupported format detected in {snapshot_file.name}")
+        f.seek(0)
+
         in_file = False
         current_file_path: Path | None = None
         current_content: list[str] = []
