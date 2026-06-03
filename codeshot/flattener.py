@@ -2,7 +2,8 @@ from pathlib import Path
 from typing import Optional
 import hashlib
 from codeshot.filters import IgnoreFilter, is_probably_text_file
-from codeshot.formats import Formatter, FileMetadata
+from codeshot.formats import Formatter
+from codeshot.snapshot import FileMetadata
 
 def flatten_project(
     input_dir: Path,
@@ -59,7 +60,7 @@ def flatten_project(
                 metadata = FileMetadata(
                     size=file_stat.st_size,
                     mtime=file_stat.st_mtime,
-                    sha256=sha256_hash
+                    sha256=sha256_hash,
                 )
                 formatter.format_file(out, relative_path, content, metadata)
             except UnicodeDecodeError:
