@@ -1,8 +1,44 @@
-from pathlib import Path
+import hashlib
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+
+from codeshot.parsers import PARSERS, UnsupportedSnapshotFormatError, detect_snapshot_format
+from codeshot.snapshot import (
+    DirectoryEntry,
+    ErrorEntry,
+    FileEntry,
+    SkippedEntry,
+    SnapshotDocument,
+    SnapshotEntry,
+)
+
+
+@dataclass(frozen=True)
+class RestoreOptions:
+    format_name: str | None = None
+    verify_hashes: bool = True
+    overwrite: bool = True
+
+
+@dataclass(frozen=True)
+class RestoreResult:
+    files_written: int
+    directories_created: int
+    skipped_entries: int
+    error_entries: int
+
+
+class SecurityError(Exception):
+    pass
+
+
+class RestoreIntegrityError(Exception):
+    pass
+
 
 def is_safe_path(base_dir: Path, target_path: Path) -> bool:
     """
-    Ensure the target_path resolves strictly within the base_dir to prevent path traversal attacks.
+    Ensure the target path resolves inside the base directory.
     """
     try:
         resolved_target = target_path.resolve()
@@ -11,63 +47,109 @@ def is_safe_path(base_dir: Path, target_path: Path) -> bool:
     except Exception:
         return False
 
-def restore_project(snapshot_file: Path, output_dir: Path) -> None:
+
+def restore_project(
+    snapshot_file: Path,
+    output_dir: Path,
+    options: RestoreOptions | None = None,
+) -> RestoreResult:
     """
-    Restore a project directory from a plain text snapshot.
+    Restore a project directory from a supported snapshot format.
     """
+    restore_options = options or RestoreOptions()
     snapshot_file = snapshot_file.resolve()
     output_dir = output_dir.resolve()
 
     if not snapshot_file.exists() or not snapshot_file.is_file():
         raise FileNotFoundError(f"Snapshot file not found: {snapshot_file}")
 
+    parser_format = restore_options.format_name
+    if parser_format in (None, "auto"):
+        parser_format = detect_snapshot_format(snapshot_file)
+
+    parser_class = PARSERS.get(parser_format)
+    if parser_class is None:
+        raise UnsupportedSnapshotFormatError(
+            f"Restore format '{parser_format}' is not supported. "
+            "Supported restore formats are: plain, json, xml. "
+            "Markdown is generation-only."
+        )
+
+    document = parser_class().parse(snapshot_file)
+    _validate_document_before_writing(document, output_dir, restore_options)
+
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    with snapshot_file.open("r", encoding="utf-8") as f:
-        first_line = f.readline()
-        if first_line.strip().startswith("{") or first_line.strip().startswith("<?xml") or first_line.startswith("# Project:"):
-            raise ValueError(f"Restorer currently only supports 'plain' format snapshots. Unsupported format detected in {snapshot_file.name}")
-        f.seek(0)
+    files_written = 0
+    directories_created = 0
+    skipped_entries = 0
+    error_entries = 0
 
-        in_file = False
-        current_file_path: Path | None = None
-        current_content: list[str] = []
-        skip_lines = 0
+    for entry in document.entries:
+        if isinstance(entry, DirectoryEntry):
+            _entry_target_path(output_dir, entry.path).mkdir(parents=True, exist_ok=True)
+            directories_created += 1
+        elif isinstance(entry, FileEntry):
+            target_path = _entry_target_path(output_dir, entry.path)
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            target_path.write_text(entry.content, encoding="utf-8")
+            files_written += 1
+        elif isinstance(entry, SkippedEntry):
+            skipped_entries += 1
+        elif isinstance(entry, ErrorEntry):
+            error_entries += 1
 
-        for line in f:
-            if not in_file:
-                if line.startswith("----- FILE: ") and line.strip().endswith("-----"):
-                    rel_path_str = line[len("----- FILE: "):-len("-----\n")].strip()
-                    current_file_path = output_dir / rel_path_str
-                    
-                    if not is_safe_path(output_dir, current_file_path):
-                        raise SecurityError(f"Path traversal detected: {rel_path_str}")
-                        
-                    in_file = True
-                    current_content = []
-                    skip_lines = 2 # Skip metadata line and the following blank line
-            else:
-                if skip_lines > 0:
-                    skip_lines -= 1
-                    continue
-                    
-                if line.startswith("----- END FILE: ") and line.strip().endswith("-----"):
-                    # End of file reached, write it
-                    if current_file_path:
-                        current_file_path.parent.mkdir(parents=True, exist_ok=True)
-                        content_to_write = "".join(current_content)
-                        # Remove the trailing newline added by the formatter if any, but since we read lines
-                        # we have the exact content except perhaps an extra trailing newline added by format_file.
-                        # Wait, the formatter does: out.write(content); if not ends with \n: out.write(\n).
-                        # And we read line by line. So current_content has the exact text, possibly with one extra \n
-                        # if the original didn't have it. We will just write it as is for now.
-                        current_file_path.write_text(content_to_write, encoding="utf-8")
-                    
-                    in_file = False
-                    current_file_path = None
-                    current_content = []
-                else:
-                    current_content.append(line)
+    return RestoreResult(
+        files_written=files_written,
+        directories_created=directories_created,
+        skipped_entries=skipped_entries,
+        error_entries=error_entries,
+    )
 
-class SecurityError(Exception):
-    pass
+
+def _validate_document_before_writing(
+    document: SnapshotDocument,
+    output_dir: Path,
+    options: RestoreOptions,
+) -> None:
+    for entry in document.entries:
+        _validate_entry_path(output_dir, entry)
+        if isinstance(entry, FileEntry):
+            _validate_file_entry(entry, output_dir, options)
+
+
+def _validate_entry_path(output_dir: Path, entry: SnapshotEntry) -> None:
+    _entry_target_path(output_dir, entry.path)
+
+
+def _validate_file_entry(entry: FileEntry, output_dir: Path, options: RestoreOptions) -> None:
+    target_path = _entry_target_path(output_dir, entry.path)
+
+    if not options.overwrite and target_path.exists():
+        raise FileExistsError(f"Restore target already exists: {target_path}")
+
+    if options.verify_hashes and entry.metadata.sha256:
+        actual_hash = hashlib.sha256(entry.content.encode("utf-8")).hexdigest()
+        if actual_hash != entry.metadata.sha256.lower():
+            raise RestoreIntegrityError(
+                f"SHA-256 mismatch for {entry.path}: expected "
+                f"{entry.metadata.sha256}, got {actual_hash}"
+            )
+
+
+def _entry_target_path(output_dir: Path, logical_path: PurePosixPath) -> Path:
+    if logical_path.is_absolute():
+        raise SecurityError(f"Absolute restore path rejected: {logical_path}")
+
+    parts = logical_path.parts
+    if not parts:
+        raise SecurityError("Empty restore path rejected.")
+
+    if any(part in {"", ".", ".."} or "\x00" in part for part in parts):
+        raise SecurityError(f"Unsafe restore path rejected: {logical_path}")
+
+    target_path = output_dir.joinpath(*parts)
+    if not is_safe_path(output_dir, target_path):
+        raise SecurityError(f"Path traversal detected: {logical_path}")
+
+    return target_path

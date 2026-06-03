@@ -65,3 +65,59 @@ def test_flatten_project_ignore(tmp_path):
     content = output_file.read_text(encoding="utf-8")
     assert "secret.txt" not in content
     assert "keep_me.txt" in content
+
+
+def test_flatten_project_skips_large_files(tmp_path):
+    project_dir = tmp_path / "test_project"
+    project_dir.mkdir()
+    (project_dir / "large.txt").write_text("x" * 20, encoding="utf-8")
+
+    output_file = tmp_path / "output.txt"
+
+    flatten_project(
+        input_dir=project_dir,
+        output_file=output_file,
+        ignore_filter=IgnoreFilter(project_dir, []),
+        formatter=PlainFormatter(),
+        max_file_size=10,
+    )
+
+    content = output_file.read_text(encoding="utf-8")
+    assert "----- SKIPPED LARGE FILE: large.txt -----" in content
+    assert "x" * 20 not in content
+
+
+def test_flatten_project_skips_binary_files(tmp_path):
+    project_dir = tmp_path / "test_project"
+    project_dir.mkdir()
+    (project_dir / "binary.bin").write_bytes(b"\xff\xfe\x00")
+
+    output_file = tmp_path / "output.txt"
+
+    flatten_project(
+        input_dir=project_dir,
+        output_file=output_file,
+        ignore_filter=IgnoreFilter(project_dir, []),
+        formatter=PlainFormatter(),
+    )
+
+    content = output_file.read_text(encoding="utf-8")
+    assert "----- SKIPPED BINARY FILE: binary.bin -----" in content
+
+
+def test_flatten_project_skips_output_file_inside_input_directory(tmp_path):
+    project_dir = tmp_path / "test_project"
+    project_dir.mkdir()
+    (project_dir / "README.md").write_text("# Demo\n", encoding="utf-8")
+    output_file = project_dir / "snapshot.txt"
+
+    flatten_project(
+        input_dir=project_dir,
+        output_file=output_file,
+        ignore_filter=IgnoreFilter(project_dir, []),
+        formatter=PlainFormatter(),
+    )
+
+    content = output_file.read_text(encoding="utf-8")
+    assert "----- FILE: README.md -----" in content
+    assert "snapshot.txt" not in content
