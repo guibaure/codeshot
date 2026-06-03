@@ -6,3 +6,4 @@ __pycache__/
 .python-version
 project_snapshot.txt
 snapshot_test.txt
+STRATEGY.md
