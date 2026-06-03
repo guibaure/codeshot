@@ -17,5 +17,14 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
+    "coverage[toml]>=7.14.1",
     "pytest>=9.0.3",
 ]
+
+[tool.coverage.run]
+branch = true
+source = ["codeshot"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true

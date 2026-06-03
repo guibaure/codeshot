@@ -124,6 +124,15 @@ Run the test suite with:
 uv run pytest
 ```
 
+Run the configured line and branch coverage gate with:
+
+```bash
+uv run coverage run -m pytest
+uv run coverage report
+```
+
+The current coverage threshold is 100% for the `codeshot` package.
+
 ## Licence
 
 This project is licensed under the MIT Licence. See [LICENSE](LICENSE) for

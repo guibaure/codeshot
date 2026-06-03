@@ -55,11 +55,14 @@ parsing.
 - Tests now cover parser detection, plain/JSON/XML parsing, XML safety,
   round-trips, CLI behaviour, skipped files, traversal rejection, and hash
   mismatch rejection.
+- Coverage is configured as a development dependency with branch measurement,
+  `codeshot` as the measured source package, and a 100% fail-under threshold.
+- The current measured package coverage is 100% line coverage and 100% branch
+  coverage across all `codeshot` modules.
 
 ### Main remaining work
 
-- Add CI, linting, static typing, and coverage gates in a dedicated quality
-  branch.
+- Add CI, linting, and static typing gates in a dedicated quality branch.
 - Reassess `requires-python = ">=3.14"` unless Python 3.14-only support is
   intentional.
 - Decide whether plain no-trailing-newline round trips should be fixed by a
@@ -74,14 +77,14 @@ parsing.
   machine-readable embedded representation is designed.
 - Binary and oversized files are intentionally skipped and are not restored.
 - Only UTF-8 text files are included.
-- No CI or static quality gate is present in this snapshot.
+- No CI, lint, or static type-checking gate is present in this snapshot.
 
 ### Overall assessment
 
 The project is on track. The largest architectural gap identified earlier,
 plain-only hardcoded restoration, has been addressed. The largest remaining
-engineering gap is production readiness: repeatable CI, linting, typing, and
-coverage gates are not yet configured.
+engineering gap is production readiness beyond tests: repeatable CI, linting,
+and static typing gates are not yet configured.
 
 ## 2. Original Intent
 
@@ -162,6 +165,14 @@ not a shift into version control, archival storage, or Git history export.
    protocol, parser registry, format detection, plain/JSON/XML parsers, and a
    format-agnostic restorer.
 
+7. **Measured coverage gate**
+
+   Coverage was added as a development dependency and configured to measure
+   line and branch coverage for the `codeshot` package with `fail_under = 100`.
+   Targeted edge tests now cover CLI errors, parser failures, formatter
+   branches, filter edge cases, flattener validation and read errors, restorer
+   path safety, and defensive restore paths.
+
 ### Scope changes
 
 The main scope expansion is safe restoration from structured formats. This adds
@@ -182,8 +193,8 @@ verification, and CLI truthfulness.
 
 ### Deferred or changed work
 
-- Ruff, MyPy, Coverage, and CI were not added in this branch to avoid mixing
-  architectural runtime changes with dependency and tooling adoption.
+- Ruff, MyPy, and CI remain deferred to avoid mixing further tooling adoption
+  with the coverage-focused test branch.
 - Markdown restoration is deferred because robust Markdown parsing would add
   complexity without improving the recommended round-trip path.
 - Git history export remains out of scope.
@@ -287,12 +298,26 @@ verification, and CLI truthfulness.
 
 - **Purpose:** Specify normal, edge, and hostile behaviours.
 - **Concrete outputs:** Parser, formatter, restorer, flattener, round-trip, and
-  CLI tests.
+  CLI tests, plus focused coverage-edge tests for rare and defensive paths.
 - **Evidence of completion:** `tests/test_parsers.py`,
   `tests/test_roundtrip.py`, `tests/test_cli.py`, `tests/test_formats.py`,
-  `tests/test_restorer.py`, `tests/test_flattener.py`.
-- **Current status:** Complete with limitations.
-- **Remaining limitations:** No coverage threshold, CI, Ruff, or MyPy gate yet.
+  `tests/test_restorer.py`, `tests/test_flattener.py`,
+  `tests/test_coverage_edges.py`.
+- **Current status:** Complete.
+- **Remaining limitations:** Behavioural coverage remains broader than line
+  coverage; Windows-specific path semantics and symlink policy still need
+  explicit validation.
+
+### Coverage gate
+
+- **Purpose:** Make package coverage measurable and enforceable.
+- **Concrete outputs:** `coverage[toml]` in the development dependency group,
+  `[tool.coverage.run]`, `[tool.coverage.report]`, and a 100% fail-under gate.
+- **Evidence of completion:** `pyproject.toml`, `uv.lock`, and `coverage report`
+  showing 602 statements, zero missing lines, 188 branches, zero partial
+  branches, and 100% total coverage.
+- **Current status:** Complete.
+- **Remaining limitations:** Coverage is a local gate until CI is added.
 
 ## 5. Current State
 
@@ -309,7 +334,8 @@ verification, and CLI truthfulness.
 - **XML restoration:** Complete.
 - **Markdown restoration:** Deferred.
 - **Documentation:** Complete with limitations.
-- **Quality tooling:** Deferred.
+- **Coverage gate:** Complete.
+- **Linting/static typing/CI:** Deferred.
 - **Security validation:** Complete for current restore paths, with residual
   risks documented.
 
@@ -323,6 +349,8 @@ verification, and CLI truthfulness.
 - `.git/` remains ignored by default.
 - JSON and XML output include `schema_version = 1`.
 - Restore validates paths and hashes before writing files.
+- Coverage is configured to fail below 100% measured line and branch coverage
+  for the `codeshot` package.
 
 ### Inferences
 
@@ -336,13 +364,24 @@ verification, and CLI truthfulness.
 
 ### Quality tooling and CI
 
-- **What must be done:** Add Ruff, MyPy, Coverage, and CI in a dedicated chore
-  branch.
+- **What must be done:** Add Ruff, MyPy, and CI in a dedicated chore branch.
 - **Why it matters:** Local tests pass, but production readiness requires
   repeatable automated validation.
 - **Dependencies:** Dependency policy and lock-file update.
 - **Risk if not completed:** Regression detection remains local and informal.
 - **Recommended next step:** Create `chore/quality/tooling/ci-validation`.
+
+### Coverage maintenance
+
+- **What must be done:** Preserve the configured 100% line and branch coverage
+  gate as new code is added.
+- **Why it matters:** The current guarantee only remains meaningful if future
+  changes add tests for every new observable branch and failure path.
+- **Dependencies:** Developers must run `uv run coverage run -m pytest` and
+  `uv run coverage report`.
+- **Risk if not completed:** New code may reduce coverage or leave defensive
+  paths untested.
+- **Recommended next step:** Add this gate to CI once CI exists.
 
 ### Python version review
 
@@ -398,7 +437,8 @@ verification, and CLI truthfulness.
 ### Operational risks
 
 - No CI is present.
-- No lint, type, or coverage gates are configured.
+- No lint or type gates are configured.
+- Coverage is configured locally, but not yet enforced by CI.
 - Release workflow and compatibility policy are not documented.
 
 ### Architectural risks
@@ -410,7 +450,8 @@ verification, and CLI truthfulness.
 
 ### Validation risks
 
-- The test suite is broader, but coverage is not measured.
+- Coverage is measured for the `codeshot` package, but coverage does not prove
+  every possible behavioural, platform, or operational scenario.
 - Platform-specific path behaviour, especially Windows path semantics, is not
   exhaustively tested.
 - Symlink behaviour is not explicitly specified.
@@ -447,13 +488,14 @@ verification, and CLI truthfulness.
 | Shared models | Complete | `codeshot/snapshot.py` | External schema docs | Low | Add schema documentation |
 | Formatters | Complete with limitations | `codeshot/formats.py` | Plain delimiter limitation | Medium | Prefer JSON for round trips |
 | Parsers | Complete | `codeshot/parsers.py` | Markdown intentionally absent | Low | Preserve parser registry discipline |
-| Restorer | Complete with limitations | `codeshot/restorer.py` | Richer reporting optional | Medium | Add CI and coverage |
+| Restorer | Complete with limitations | `codeshot/restorer.py` | Richer reporting optional | Medium | Add CI enforcement |
 | JSON round trip | Complete | `tests/test_roundtrip.py` | Standalone schema docs | Low | Document schema |
 | XML round trip | Complete | `tests/test_formats.py`, `tests/test_roundtrip.py` | Standalone schema docs | Low | Document schema |
 | Markdown | Deferred for restore | README, parser rejection tests | None for current phase | Low | Keep generation-only |
 | Security tests | Complete for current restore paths | `tests/test_restorer.py` | More platform path cases | Medium | Add Windows/path edge tests |
 | Documentation | Complete with limitations | `README.md`, `STRATEGY.md` | Release notes optional | Low | Keep in sync after changes |
-| Quality gates | Deferred | No Ruff/MyPy/Coverage config | Add tooling and CI | High | Dedicated chore branch |
+| Coverage gate | Complete | `pyproject.toml`, `uv.lock`, `tests/test_coverage_edges.py` | Add CI enforcement | Medium | Include coverage in CI |
+| Lint/type/CI gates | Deferred | No Ruff/MyPy/CI config | Add tooling and CI | High | Dedicated chore branch |
 
 ## 9. Recommended Next Steps
 
@@ -466,18 +508,17 @@ verification, and CLI truthfulness.
 
 ### Short-term priorities
 
-1. Add CI that runs `uv run pytest`.
+1. Add CI that runs `uv run coverage run -m pytest` and `uv run coverage report`.
 2. Add Ruff and resolve lint findings.
-3. Add coverage configuration and establish a realistic threshold.
+3. Add MyPy or another static type-checking gate once annotations are stable.
 4. Add schema documentation for JSON and XML snapshots.
 5. Add symlink behaviour tests.
 
 ### Medium-term priorities
 
-1. Add MyPy or another static type-checking gate once annotations are stable.
-2. Review and potentially lower the Python version requirement.
-3. Add platform-specific path validation tests.
-4. Consider CLI flags for `--no-verify-hashes` and `--no-overwrite` if user
+1. Review and potentially lower the Python version requirement.
+2. Add platform-specific path validation tests.
+3. Consider CLI flags for `--no-verify-hashes` and `--no-overwrite` if user
    workflows require them.
 
 ### Deferred or optional work
@@ -495,9 +536,9 @@ truthful, documented, safe, and round-trippable where appropriate. Restoration
 now has comparable abstraction to formatting: parsers parse, the restorer
 restores, and filesystem safety is centralised.
 
-The largest remaining gap is not core architecture; it is production readiness.
-The project needs CI, linting, type checking, and coverage gates to make this
-quality repeatable.
+The largest remaining gap is not core architecture or package coverage; it is
+production readiness beyond local validation. The project needs CI, linting,
+and type checking to make this quality repeatable outside a developer machine.
 
 The largest remaining technical risk is the legacy plain delimiter format. JSON
 should remain the recommended round-trip format, while plain remains useful for
